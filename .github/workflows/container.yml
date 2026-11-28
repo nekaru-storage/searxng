@@ -7,6 +7,10 @@ on:
   push:
     branches:
       - master
+    # Only run when the build flag itself changes. A normal code push must not
+    # spend runner minutes: set BUILD_TIME to 1 to request one build.
+    paths:
+      - BUILD_TIME
 
 concurrency:
   group: ${{ github.workflow }}
@@ -33,8 +37,10 @@ jobs:
       - name: Read build flag
         id: check
         run: |
-          flag="$(cat build.txt 2>/dev/null | tr -d '[:space:]')"
-          echo "build.txt = '${flag}'"
+          # BUILD_TIME is a one-shot trigger: write 1 to request exactly one
+          # container build, the reset job at the end writes 0 back.
+          flag="$(cat BUILD_TIME 2>/dev/null | tr -d '[:space:]')"
+          echo "BUILD_TIME = '${flag}'"
           if [ "${flag}" = "1" ]; then
             echo "should_build=true" >> "$GITHUB_OUTPUT"
           else
@@ -192,13 +198,13 @@ jobs:
         with:
           token: "${{ secrets.GITHUB_TOKEN }}"
 
-      - name: Set build.txt back to 0
+      - name: Set BUILD_TIME back to 0
         run: |
-          printf '0\n' > build.txt
+          printf '0\n' > BUILD_TIME
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add build.txt
-          git diff --cached --quiet || git commit -m "ci: reset build flag after container release"
+          git add BUILD_TIME
+          git diff --cached --quiet || git commit -m "ci: reset build flag after container release [skip ci]"
 
       - name: Push
         run: git push origin HEAD:master
