@@ -40,6 +40,7 @@ categories = ["general"]
 paging = True
 
 base_url = "https://duckduckgo.com"
+impersonate = "firefox"
 
 CACHE: EngineCache
 """Cache to store the API URLs for combinations of (query, page)."""
@@ -69,16 +70,15 @@ def _fetch_first_page_link(
     if cached:
         return cached
 
-    # default_headers must stay True here: the impersonated client sends a
-    # Firefox User-Agent and Accept headers from its curl_cffi profile, and
-    # DDG answers HTTP 202 to a request without a User-Agent (since 2026-11-21,
-    # searxng/searxng#6977).  The follow-up d.js request below keeps working
-    # without the default headers, only this first page needs them.
+    # Keep the client's default headers on this request: the impersonated
+    # client sends a Firefox User-Agent and Accept headers from its curl_cffi
+    # profile, and DDG answers HTTP 202 to a request without a User-Agent
+    # (searxng/searxng#6977). Upstream #6979 dropped the default_headers=False
+    # that used to strip them, which is the same fix this fork had carried.
     resp = get(
         url=f"{base_url}/?q={quote_plus(query)}&t=h_&ia=web",
         headers=headers,
-        impersonate="firefox",
-        default_headers=True,
+        impersonate=impersonate,
     )
 
     if resp.status_code != 200:
@@ -131,8 +131,7 @@ def _solve_jsa(resp: "SXNG_Response") -> "SXNG_Response":
     follow = get(
         urljoin("https://links.duckduckgo.com", jsa_match.group(2) + str(jsa)),
         headers=params["headers"],
-        impersonate="firefox",
-        default_headers=False,
+        impersonate=impersonate,
     )
     follow.search_params = params
     return follow
@@ -145,9 +144,7 @@ def request(query: str, params: "OnlineParams") -> None:
         params["url"] = None
         return
 
-    # firefox TLS only
-    params["impersonate"] = "firefox"
-    params["default_headers"] = False
+    params["impersonate"] = impersonate
 
     api_url = ""
     if params["pageno"] > 1:
