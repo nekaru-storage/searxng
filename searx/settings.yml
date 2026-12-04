@@ -2077,6 +2077,10 @@ engines:
     engine: pubmed
     shortcut: pub
 
+  - name: pubmed central
+    engine: pubmed_central
+    shortcut: pmc
+
   - name: purili
     engine: purili
     categories: general
