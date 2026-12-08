@@ -3,12 +3,10 @@ name: Integration
 
 # yamllint disable-line rule:truthy
 on:
-  push:
-    branches:
-      - master
-  pull_request:
-    branches:
-      - master
+  # Manual only. This fork no longer runs tests on every push or PR -- GitHub
+  # disables workflow-heavy forks for wasted compute, and the container build
+  # is the only job that needs to run by itself (via BUILD_TIME).
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}

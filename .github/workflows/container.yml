@@ -4,13 +4,13 @@ name: Container
 # yamllint disable-line rule:truthy
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows:
-      - Integration
-    types:
-      - completed
+  push:
     branches:
       - master
+    # Only run when the build flag itself changes. A normal code push must not
+    # spend runner minutes: set BUILD_TIME to 1 to request one build.
+    paths:
+      - BUILD_TIME
 
 concurrency:
   group: ${{ github.workflow }}
@@ -24,12 +24,34 @@ env:
   PYTHON_VERSION: "3.14"
 
 jobs:
+  gate:
+    name: Build gate
+    runs-on: ubuntu-26.04
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: "false"
+      - name: Read build flag
+        id: check
+        run: |
+          # BUILD_TIME is a one-shot trigger: write 1 to request exactly one
+          # container build, the reset job at the end writes 0 back.
+          flag="$(cat BUILD_TIME 2>/dev/null | tr -d '[:space:]')"
+          echo "BUILD_TIME = '${flag}'"
+          if [ "${flag}" = "1" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
-    if: |
-      github.event_name == 'workflow_dispatch'
-      || (github.repository_owner == 'searxng' && github.event.workflow_run.conclusion == 'success')
     name: Build (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    needs: gate
+    if: needs.gate.outputs.should_build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -46,7 +68,7 @@ jobs:
 
     steps:
       - name: Setup Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
           python-version: "${{ env.PYTHON_VERSION }}"
 
@@ -56,7 +78,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: "${{ github.event.workflow_run.head_sha || github.sha }}"
           persist-credentials: "false"
           fetch-depth: "0"
 
@@ -112,7 +133,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: "${{ github.event.workflow_run.head_sha || github.sha }}"
           persist-credentials: "false"
 
       - name: Download container image
@@ -128,7 +148,7 @@ jobs:
         run: make container.test
 
   release:
-    if: github.repository_owner == 'searxng' && github.ref_name == 'master'
+    if: github.ref_name == 'master'
     name: Release
     runs-on: ubuntu-26.04-arm
     needs:
@@ -136,27 +156,20 @@ jobs:
       - test
 
     permissions:
+      contents: read
       packages: write
 
     steps:
-      - name: Login to Docker Hub
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
-        with:
-          registry: "docker.io"
-          username: "${{ secrets.DOCKER_USER }}"
-          password: "${{ secrets.DOCKER_TOKEN }}"
-
       - name: Login to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: "ghcr.io"
           username: "${{ github.repository_owner }}"
-          password: "${{ secrets.GITHUB_TOKEN }}"
+          password: "${{ secrets.GH_TOKEN }}"
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: "${{ github.event.workflow_run.head_sha || github.sha }}"
           persist-credentials: "false"
 
       - name: Download container images
@@ -170,3 +183,28 @@ jobs:
         env:
           DOCKER_TAG: "${{ needs.build.outputs.docker_tag }}"
         run: make container.push
+
+  reset-build-flag:
+    if: github.ref_name == 'master'
+    name: Reset build flag
+    runs-on: ubuntu-26.04
+    needs:
+      - release
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          token: "${{ secrets.GITHUB_TOKEN }}"
+
+      - name: Set BUILD_TIME back to 0
+        run: |
+          printf '0\n' > BUILD_TIME
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add BUILD_TIME
+          git diff --cached --quiet || git commit -m "ci: reset build flag after container release [skip ci]"
+
+      - name: Push
+        run: git push origin HEAD:master
