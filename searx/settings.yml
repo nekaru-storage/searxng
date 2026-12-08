@@ -1955,6 +1955,11 @@ engines:
   - name: pinterest
     engine: pinterest
     shortcut: pin
+    # Pinterest answers "success" with an empty result list for anonymous
+    # clients and rejects a cookie session with 403 "Invalid Resource Request",
+    # so the engine cannot return anything without a login. Disabled until
+    # Pinterest serves results to anonymous requests again.
+    disabled: true
 
   - name: piped
     engine: piped
@@ -2095,12 +2100,17 @@ engines:
     shortcut: purn
     paging: false
     timeout: 5
-    disabled: true
     inactive: true
 
+  # PyPI's /search route now serves a Fastly "Client Challenge" (a JS
+  # proof-of-work) to every non-browser client from a datacenter IP, so the
+  # HTML parser can never reach the results and the engine silently returns
+  # zero. curl_cffi browser impersonation does not pass it either. Disabled
+  # until PyPI stops gating the search route.
   - name: pypi
     shortcut: pypi
     engine: pypi
+    disabled: true
 
   - name: quark
     quark_category: general
@@ -3330,14 +3340,18 @@ engines:
     inactive: true
 
   - name: brave
-    engine: brave
+    # reads the results page HTML over HTTP/3, see searx/engines/brave_web.py
+    engine: brave_web
     shortcut: br
     time_range_support: true
     paging: true
     categories: [general, web]
     brave_category: search
     # brave_spellcheck: true
-    disabled: true
+    # Brave cloaks the result links as /go/v1/<token>; resolving them costs one
+    # extra request per result.  Disable to let the browser resolve the links on
+    # click (Brave's intended behaviour).
+    # brave_resolve_cloaked_urls: false
 
   - name: brave.images
     engine: brave

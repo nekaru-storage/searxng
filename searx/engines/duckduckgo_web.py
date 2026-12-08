@@ -70,6 +70,11 @@ def _fetch_first_page_link(
     if cached:
         return cached
 
+    # Keep the client's default headers on this request: the impersonated
+    # client sends a Firefox User-Agent and Accept headers from its curl_cffi
+    # profile, and DDG answers HTTP 202 to a request without a User-Agent
+    # (searxng/searxng#6977). Upstream #6979 dropped the default_headers=False
+    # that used to strip them, which is the same fix this fork had carried.
     resp = get(
         url=f"{base_url}/?q={quote_plus(query)}&t=h_&ia=web",
         headers=headers,

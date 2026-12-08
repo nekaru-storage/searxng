@@ -328,6 +328,12 @@ def google_request(  # pylint: disable=too-many-arguments
     params["url"] = f"https://www.google.com/search?{urlencode(query_args)}"
     params["headers"].pop("Accept-Language", None)
     params["curl_options"] = {CurlOpt.FORBID_REUSE: 1}
+    # Google redirects to a country host (e.g. www.google.com.hk) before serving
+    # the results page.  SearXNG's online engines default to allow_redirects=False,
+    # which turns that redirect into a 302 that ``detect_google_sorry`` reads as a
+    # CAPTCHA page.  Upstream has not taken this hop; keep it until it does.
+    params["allow_redirects"] = True
+    params["soft_max_redirects"] = 5
     if images:
         params["default_headers"] = False
         params["impersonate"] = "none"

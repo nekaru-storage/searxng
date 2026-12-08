@@ -73,9 +73,11 @@ class TestWebUtils(SearxTestCase):
                 '<span class="highlight">a</span> string with <span class="highlight">class</span>.',
             ),
             (
+                # backslashes must survive unchanged: the replacement is a lambda,
+                # so its return value is inserted literally (no re escape needed)
                 r'Laminas\XmlRpc\Client',
-                r'Laminas\XmlRpc\Client',
-                r'<span class="highlight">Laminas\XmlRpc\Client</span>',
+                r'Laminas\XmlRpc\Client docs',
+                r'<span class="highlight">Laminas\XmlRpc\Client</span> docs',
             ),
         ]
     )
