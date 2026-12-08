@@ -60,8 +60,10 @@ results_per_page: int = 20
 base_url = "https://api.search.brave.com/res/v1/web/search"
 """Base URL for the Brave Search API."""
 
-time_range_map = {"day": "past_day", "week": "past_week", "month": "past_month", "year": "past_year"}
-"""Mapping of SearXNG time ranges to Brave API time ranges."""
+# Brave ignores `time_range`; the freshness filter (pd, pw, pm, py) is the
+# parameter that actually restricts results by date.  See searxng/searxng#6997.
+freshness_map = {"day": "pd", "week": "pw", "month": "pm", "year": "py"}
+"""Mapping of SearXNG time ranges to Brave API ``freshness`` values."""
 
 max_page = 10
 
@@ -81,9 +83,11 @@ def request(query: str, params: "OnlineParams") -> None:
         "text_decorations": False,
     }
 
-    # Apply time filter if specified
-    if params["time_range"]:
-        search_args["time_range"] = time_range_map.get(params["time_range"])
+    # Apply time filter if specified.  Only send the parameter when the range
+    # maps to a value, so an unknown range never becomes ``freshness=None``.
+    freshness = freshness_map.get(params["time_range"]) if params["time_range"] else None
+    if freshness:
+        search_args["freshness"] = freshness
 
     # Apply SafeSearch
     search_args["safesearch"] = safesearch_map.get(params["safesearch"], "off")
