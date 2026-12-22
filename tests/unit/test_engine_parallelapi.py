@@ -73,6 +73,7 @@ class ParallelApiRequestTests(SearxTestCase):
                 "search_queries": ["searxng metasearch"],
                 "mode": "fast",
                 "max_chars_total": 5000,
+                "include_image_url": True,
                 "advanced_settings": {"max_results": 10},
             },
         )
@@ -140,7 +141,7 @@ class ParallelApiResponseTests(SearxTestCase):
             ["https://example.com/a", "https://example.com/b", "https://example.com/c"],
         )
         first, second, third = main_results
-        self.assertEqual(first.title, "Example A")
+        self.assertEqual(first.title, "Example <b>A</b>")
         self.assertEqual(first.content, "First excerpt See the docs.")
         self.assertEqual(first.publishedDate, dt.datetime(2024, 1, 15))
         self.assertEqual(second.title, "https://example.com/b")
